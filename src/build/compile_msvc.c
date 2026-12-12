@@ -110,11 +110,21 @@ int bake_compose_link_command_msvc(const bake_link_cmd_ctx_t *ctx, ecs_strbuf_t 
     bool is_lib = ctx->cfg->kind == BAKE_PROJECT_PACKAGE;
     bool is_shared = is_lib && ctx->cfg->shared_library;
     if (is_lib && !is_shared) {
-        ecs_strbuf_append(cmd, "lib /nologo /OUT:\"%s\"", ctx->artefact);
+        /* The object list goes in a response file: a package with a few hundred objects
+         * passes the 32767 character command line limit of Windows */
+        ecs_strbuf_t objs = ECS_STRBUF_INIT;
         for (int32_t i = 0; i < ctx->units->count; i++) {
-            ecs_strbuf_append(cmd, " \"%s\"", ctx->units->items[i].obj);
+            ecs_strbuf_append(&objs, "\"%s\"\n", ctx->units->items[i].obj);
         }
-        return 0;
+        char *list = ecs_strbuf_get(&objs);
+        char *rsp = flecs_asprintf("%s.rsp", ctx->artefact);
+        int result = bake_file_write_silent(rsp, list ? list : "");
+        if (!result) {
+            ecs_strbuf_append(cmd, "lib /nologo /OUT:\"%s\" @\"%s\"", ctx->artefact, rsp);
+        }
+        ecs_os_free(rsp);
+        ecs_os_free(list);
+        return result;
     }
 
     const char *linker = ctx->use_cpp
