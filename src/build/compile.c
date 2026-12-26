@@ -105,7 +105,9 @@ bake_compiler_kind_t bake_resolve_compiler_kind(const bake_context_t *ctx) {
 
 void bake_add_mode_flags(const char *mode, bake_compiler_kind_t kind, bake_strlist_t *cflags, bake_strlist_t *cxxflags, bake_strlist_t *ldflags) {
     static const char *msvc_debug[] = {"/Z7", "/Od", NULL};
-    static const char *msvc_debug_ld[] = {"/DEBUG", NULL};
+    /* /DEBUG turns on incremental linking, which can miss a library that was
+     * rebuilt within the same second and keep its old code. */
+    static const char *msvc_debug_ld[] = {"/DEBUG", "/INCREMENTAL:NO", NULL};
     static const char *msvc_release[] = {"/O2", "/GL", NULL};
     static const char *msvc_release_ld[] = {"/LTCG", NULL};
     static const char *msvc_profile[] = {"/O2", NULL};
@@ -137,6 +139,7 @@ void bake_add_mode_flags(const char *mode, bake_compiler_kind_t kind, bake_strli
     if (!mode || !strcmp(mode, "debug")) {
         if (kind == BAKE_COMPILER_MSVC) {
             bake_append_lang_flags(cflags, cxxflags, msvc_debug);
+            bake_append_flags(ldflags, msvc_debug_ld);
         } else {
             bake_append_lang_flags(cflags, cxxflags, gnu_debug);
             if (is_em) {
