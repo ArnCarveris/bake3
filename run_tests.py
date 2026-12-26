@@ -8152,6 +8152,22 @@ class BakeTests(unittest.TestCase):
         output = self.strip_ansi(self.bake(["--local-env", "run", "mathapp"], cwd=root))
         self.assertIn("value=21", output)
 
+    def test_bundle_is_not_rebuilt_for_another_target(self) -> None:
+        self.require_cmake_bundle_tools()
+        stamp = int(time.time() * 1_000_000)
+        root = self.repo_root / "test" / "tmp" / f"bundle_once_{stamp}"
+        repo = root / "calc_repo"
+
+        self.write_cmake_bundle_source(repo, 5)
+        self._git_init_repo(repo)
+        self.write_cmake_bundle_consumer(
+            root, stamp, f'{{ "repository": "{repo.as_posix()}", "library": "calc" }}')
+
+        # The target path and the path mathpkg is discovered at must agree
+        for target, builds in (("mathpkg", True), ("mathapp", False), ("mathpkg", False)):
+            output = self.strip_ansi(self.bake(["--local-env", "build", target], cwd=root))
+            self.assertEqual("building calc" in output, builds, f"{target}:\n{output}")
+
     def test_bundle_profile_pins_the_cmake_build_type(self) -> None:
         self.require_cmake_bundle_tools()
         stamp = int(time.time() * 1_000_000)

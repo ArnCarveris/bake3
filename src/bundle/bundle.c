@@ -86,7 +86,13 @@ static char* bake_bundle_fingerprint(
     ecs_strbuf_append(&buf, "subdir=%s\n", bundle->subdir ? bundle->subdir : "");
     ecs_strbuf_append(&buf, "library=%s\n", bundle->library ? bundle->library : "");
     ecs_strbuf_append(&buf, "header_only=%d\n", bundle->header_only ? 1 : 0);
-    ecs_strbuf_append(&buf, "install_dir=%s\n", install_dir ? install_dir : "");
+    /* One spelling of the path: on Windows its separators depend on whether the
+     * project is the build target or was discovered. */
+    ecs_strbuf_appendstr(&buf, "install_dir=");
+    for (const char *ch = install_dir ? install_dir : ""; *ch; ch++) {
+        ecs_strbuf_appendch(&buf, bake_path_is_sep(*ch) ? '/' : *ch);
+    }
+    ecs_strbuf_appendch(&buf, '\n');
     for (int32_t i = 0; i < bundle->cmake_args.count; i++) {
         ecs_strbuf_append(&buf, "cmake_arg=%s\n", bundle->cmake_args.items[i]);
     }
