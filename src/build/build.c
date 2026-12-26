@@ -574,6 +574,7 @@ static void bake_fingerprint_append_lang(
  * timestamps. */
 static char* bake_compose_build_fingerprint(
     const bake_context_t *ctx,
+    const bake_project_cfg_t *cfg,
     const BakeBuildRequest *request,
     const bake_lang_cfg_t *c_lang,
     const bake_lang_cfg_t *cpp_lang,
@@ -582,6 +583,14 @@ static char* bake_compose_build_fingerprint(
     const bake_strlist_t *mode_ldflags)
 {
     ecs_strbuf_t buf = ECS_STRBUF_INIT;
+
+    /* The build tree of a dependency built for its consumer stays the same when its sources move,
+     * as when the path of a bundle appears */
+    if (cfg->use_consumer) {
+        char *source = bake_path_resolve(cfg->path);
+        ecs_strbuf_append(&buf, "source=%s\n", source ? source : "");
+        ecs_os_free(source);
+    }
 
     char *exe = bake_os_executable_path();
     ecs_strbuf_append(&buf, "bake=%lld\n",
@@ -860,7 +869,7 @@ static int bake_build_one(bake_context_t *ctx, ecs_entity_t project_entity, cons
     }
 
     fingerprint = bake_compose_build_fingerprint(
-        ctx, request, &c_lang, &cpp_lang,
+        ctx, cfg, request, &c_lang, &cpp_lang,
         &mode_cflags, &mode_cxxflags, &mode_ldflags);
     fingerprint_path = bake_path_join(paths.build_root, ".bake_cmd");
     char *prev_fingerprint = bake_file_read(fingerprint_path, NULL);

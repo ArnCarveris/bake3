@@ -32,6 +32,7 @@ typedef struct bake_rule_list_t {
 typedef struct bake_bundle_t {
     char *id;
     char *repository;
+    char *path;
     char *branch;
     char *tag;
     char *commit;

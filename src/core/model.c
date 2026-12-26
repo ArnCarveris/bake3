@@ -479,13 +479,40 @@ static bool bake_model_load_use_variant(
     return true;
 }
 
+/* The folder of a dependency: the path of its bundle when that exists, else where the workspace or
+ * the environment has the project.
+ * shortcut: dependencies of a project only a bundle path has are not looked up in the environment,
+ * add them to the queue of environment.c when such a project has any */
+static char* bake_model_use_source(
+    const ecs_world_t *world,
+    const bake_project_cfg_t *consumer,
+    const char *id)
+{
+    const bake_bundle_t *bundle = bake_bundle_list_find(&consumer->bundles, id);
+    if (bundle && bundle->path) {
+        char *path = bake_path_is_abs(bundle->path)
+            ? ecs_os_strdup(bundle->path)
+            : bake_path_join(consumer->path, bundle->path);
+        char *source = bake_path_is_dir(path) ? bake_path_resolve(path) : NULL;
+        if (!source) {
+            ecs_trace("bundle '%s' not found at %s, using the installed project", id, path);
+        }
+        ecs_os_free(path);
+        if (source) {
+            return source;
+        }
+    }
+
+    const BakeProject *base = bake_model_find_project(world, id, NULL);
+    return base && base->cfg && base->cfg->path ? ecs_os_strdup(base->cfg->path) : NULL;
+}
+
 static void bake_model_add_use_variant(
     ecs_world_t *world,
     const bake_project_cfg_t *consumer,
     const char *id)
 {
-    const BakeProject *base = bake_model_find_project(world, id, NULL);
-    const char *source = base && base->cfg ? base->cfg->path : NULL;
+    char *source = bake_model_use_source(world, consumer, id);
 
     bake_strlist_t defines;
     bake_strlist_init(&defines);
@@ -496,6 +523,7 @@ static void bake_model_add_use_variant(
     bool loaded = bake_model_load_use_variant(
         cfg, consumer, id, source, &defines);
     bake_strlist_fini(&defines);
+    ecs_os_free(source);
 
     if (!loaded) {
         bake_project_cfg_fini(cfg);
@@ -565,7 +593,7 @@ static void bake_model_add_use_variants(ecs_world_t *world) {
         for (int32_t l = 0; l < 2; l++) {
             for (int32_t i = 0; lists[l] && i < bake_use_list_count(lists[l]); i++) {
                 const char *id = bake_use_list_get(lists[l], i)->id;
-                if (!bake_bundle_is_declared(cfg, id)) {
+                if (!bake_bundle_is_fetched(cfg, id)) {
                     bake_strlist_append_unique(&ids, id);
                 }
             }
@@ -588,7 +616,7 @@ static void bake_model_link_project_list(
 {
     for (int32_t i = 0; i < deps->count; i++) {
         const char *id = deps->items[i];
-        if (bake_bundle_is_declared(cfg, id)) {
+        if (bake_bundle_is_fetched(cfg, id)) {
             continue;
         }
         ecs_entity_t dep = bake_model_find_use_variant(world, cfg, id);

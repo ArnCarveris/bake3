@@ -2238,6 +2238,66 @@ class BakeTests(unittest.TestCase):
             output,
         )
 
+    def test_bundle_path_builds_the_project_it_names(self) -> None:
+        ws, pkg_dir, app_dir, pkg_id, _ = self.write_use_defines_workspace(
+            "bundle_path", 7)
+        local_dir = ws / "local_pkg"
+        shutil.copytree(pkg_dir, local_dir)
+        source = local_dir / "src" / "main.c"
+        source.write_text(source.read_text().replace(
+            "return PKG_VALUE;", "return PKG_VALUE * 100;"))
+
+        project_json = app_dir / "project.json"
+        cfg = json.loads(project_json.read_text())
+        cfg["bundle"] = {
+            pkg_id: {"path": "../local_pkg", "build-system": "bake"}
+        }
+        project_json.write_text(json.dumps(cfg) + "\n")
+
+        # The environment does not have the package: only the path does
+        output = self.strip_ansi(self.bake(["run"], cwd=app_dir))
+        self.assertIn("value=700", output)
+
+        output = self.bake(["bundle", "update"], cwd=app_dir)
+        self.assertIn("nothing to update", output)
+
+        # The path wins over an installed package, and without it that one is used
+        self.bake(["build"], cwd=pkg_dir)
+        output = self.strip_ansi(self.bake(["rebuild"], cwd=app_dir))
+        self.assertIn("local_pkg", output)
+        output = self.strip_ansi(self.bake(["run"], cwd=app_dir))
+        self.assertIn("value=700", output)
+
+        shutil.rmtree(local_dir)
+        output = self.strip_ansi(self.bake(["run"], cwd=app_dir))
+        self.assertIn("value=7\n", output)
+
+    def test_bundle_path_applies_to_a_plain_use_entry(self) -> None:
+        ws, pkg_dir, app_dir, pkg_id, app_id = self.write_use_defines_workspace(
+            "bundle_path_plain", 7)
+        (app_dir / "project.json").write_text(json.dumps({
+            "id": app_id,
+            "type": "application",
+            "value": {"use": [pkg_id]},
+            "lang.c": {"defines": ["PKG_VALUE"]},
+            "bundle": {pkg_id: {"path": "../pkg", "build-system": "bake"}}
+        }) + "\n")
+
+        output = self.strip_ansi(self.bake(["run"], cwd=app_dir))
+        self.assertIn("value=0", output)
+
+    def test_bundle_path_requires_the_bake_build_system(self) -> None:
+        _, _, app_dir, pkg_id, _ = self.write_use_defines_workspace(
+            "bundle_path_build_system", 7)
+        project_json = app_dir / "project.json"
+        for bundle in ({"path": "../pkg"}, {"build-system": "bake"}):
+            cfg = json.loads(project_json.read_text())
+            cfg["bundle"] = {pkg_id: bundle}
+            project_json.write_text(json.dumps(cfg) + "\n")
+            output = self.strip_ansi(
+                self.bake_expect_failure(["build"], cwd=app_dir))
+            self.assertIn("must be used together", output)
+
     def test_use_entry_requires_a_name(self) -> None:
         stamp = int(time.time() * 1_000_000)
         ws = self.repo_root / "test" / "tmp" / f"use_defines_noname_{stamp}"

@@ -221,6 +221,7 @@ void bake_bundle_list_fini(bake_bundle_list_t *list) {
     for (int32_t i = 0; i < count; i++) {
         ecs_os_free(items[i].id);
         ecs_os_free(items[i].repository);
+        ecs_os_free(items[i].path);
         ecs_os_free(items[i].branch);
         ecs_os_free(items[i].tag);
         ecs_os_free(items[i].commit);
@@ -529,7 +530,7 @@ static const char *bake_lang_object_keys[] = {
 };
 
 static const char *bake_bundle_object_keys[] = {
-    "repository", "branch", "tag", "commit", "subdir", "library",
+    "repository", "path", "branch", "tag", "commit", "subdir", "library",
     "build-system", "profile", "header-only", "include", "sources",
     "cmake-args", "cargo-args", "lib", "ldflags",
     NULL
@@ -955,6 +956,13 @@ static int bake_parse_project_cfg_object(
         if (bake_json_get_object_optional(object, "bundle", &bundles_obj) != 0) return -1;
         if (bake_parse_bundles_object(bundles_obj, &cfg->bundles) != 0) return -1;
 
+        /* A bundle with a path is built as a "use" with defines is */
+        for (int32_t i = 0; i < bake_bundle_list_count(&cfg->bundles); i++) {
+            const bake_bundle_t *bundle = bake_bundle_list_get(&cfg->bundles, i);
+            if (bundle->path) {
+                bake_use_list_ensure(&cfg->use_cfg, bundle->id);
+            }
+        }
     }
 
     if (parse_meta) {
@@ -1157,6 +1165,7 @@ static int bake_parse_bundle_entry(
     bundle->id = ecs_os_strdup(id);
 
     if (bake_json_get_string(object, "repository", &bundle->repository) < 0) return -1;
+    if (bake_json_get_string(object, "path", &bundle->path) < 0) return -1;
     if (bake_json_get_string(object, "branch", &bundle->branch) < 0) return -1;
     if (bake_json_get_string(object, "tag", &bundle->tag) < 0) return -1;
     if (bake_json_get_string(object, "commit", &bundle->commit) < 0) return -1;
@@ -1172,6 +1181,13 @@ static int bake_parse_bundle_entry(
     if (bake_json_get_array(object, "cargo-args", &bundle->cargo_args) < 0) return -1;
     if (bake_json_get_array(object, "lib", &bundle->libs) < 0) return -1;
     if (bake_json_get_array(object, "ldflags", &bundle->ldflags) < 0) return -1;
+
+    bool uses_bake = bundle->build_system && !strcmp(bundle->build_system, "bake");
+    if (uses_bake != (bundle->path != NULL)) {
+        ecs_err("bundle '%s': 'path' and '\"build-system\": \"bake\"' "
+            "must be used together", id);
+        return -1;
+    }
 
     return 0;
 }

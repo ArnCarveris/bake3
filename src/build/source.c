@@ -342,12 +342,6 @@ static void bake_append_dep_includes(
 
 int bake_generate_config_header(ecs_world_t *world, const bake_project_cfg_t *cfg) {
     int rc = -1;
-    ecs_entity_t project = 0;
-    const BakeProject *p = bake_model_find_project(world, cfg->id, &project);
-    if (!p || !project) {
-        return -1;
-    }
-
     char *include_root = NULL;
     char *project_dir = NULL;
     char *header_path = NULL;

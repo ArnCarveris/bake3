@@ -359,6 +359,11 @@ static int bake_bundle_update_one(
     const bake_project_cfg_t *cfg,
     const bake_bundle_t *bundle)
 {
+    if (bundle->path) {
+        printf("[bake] bundle '%s' is the project at '%s'; nothing to update\n",
+            bundle->id, bundle->path);
+        return 0;
+    }
     if (bundle->commit && bundle->commit[0]) {
         printf("[bake] bundle '%s' is pinned to commit '%s'; nothing to update\n",
             bundle->id, bundle->commit);
@@ -983,11 +988,12 @@ cleanup:
     return rc;
 }
 
-bool bake_bundle_is_declared(const bake_project_cfg_t *cfg, const char *id) {
+bool bake_bundle_is_fetched(const bake_project_cfg_t *cfg, const char *id) {
     if (!cfg || !id) {
         return false;
     }
-    return bake_bundle_list_find(&cfg->bundles, id) != NULL;
+    const bake_bundle_t *bundle = bake_bundle_list_find(&cfg->bundles, id);
+    return bundle && !bundle->path;
 }
 
 int bake_bundle_prepare_for_project(bake_context_t *ctx, bake_project_cfg_t *cfg) {
@@ -1002,7 +1008,7 @@ int bake_bundle_prepare_for_project(bake_context_t *ctx, bake_project_cfg_t *cfg
     int32_t count = bake_bundle_list_count(&cfg->bundles);
     for (int32_t i = 0; i < count; i++) {
         const bake_bundle_t *bundle = bake_bundle_list_get(&cfg->bundles, i);
-        if (!bundle) continue;
+        if (!bundle || bundle->path) continue;
         if (bake_bundle_prepare_one(ctx, cfg, bundle) != 0) {
             return -1;
         }

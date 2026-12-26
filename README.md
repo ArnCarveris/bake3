@@ -601,12 +601,13 @@ A project can declare external dependencies that bake fetches and builds automat
 ```
 
 The following options are supported per bundle entry:
-- `repository`: Git URL or local path to clone (required).
+- `repository`: Git URL or local path to clone (required, unless `path` is set).
+- `path`: Folder of a bake project, relative to the project that declares the bundle, to use where it is instead of cloning it. See [below](#bake-projects-as-bundles).
 - `branch` / `tag`: Optional ref to check out at clone time.
 - `commit`: Optional specific commit hash to check out (will fetch full history if needed).
 - `subdir`: Optional path inside the cloned repository where the build manifest lives.
 - `library`: Name of the library produced (without `lib` prefix or extension). Defaults to the bundle id.
-- `build-system`: `"cmake"` (default) or `"cargo"`. With `cargo`, bake runs `cargo build --release --target-dir <build>` instead of cmake (`--release` is dropped only for `--cfg sanitize`, so debug builds still link an optimized crate); cross-compilation targets are forwarded to Cargo and the artefact is resolved from the corresponding target directory.
+- `build-system`: `"cmake"` (default), `"cargo"`, or `"bake"` for a bundle with a `path`. With `cargo`, bake runs `cargo build --release --target-dir <build>` instead of cmake (`--release` is dropped only for `--cfg sanitize`, so debug builds still link an optimized crate); cross-compilation targets are forwarded to Cargo and the artefact is resolved from the corresponding target directory.
 - `header-only`: When `true`, skip the build step entirely and only expose the cloned source tree as include paths (useful for header-only libraries).
 - `include`: List of subdirectories of the bundle source to add to the consuming project's include path (in addition to the default `<install>/include` for built bundles or the bundle root for header-only bundles).
 - `sources`: List of source files (relative to the bundle source) to compile alongside the consuming project's own sources. Useful for "drop-in" `.c` files like miniz.
@@ -635,6 +636,25 @@ Builds do not contact network remotes to look for changes. When a bundle's confi
 Bundles live outside of the bake environment, which means they are shared between local environments (see `--local-env`): a bundle is cloned and built once per project and ref, and every named environment of that project links against the same install tree. Concurrent bakes are safe: bake takes a lock (`.bake/bundles/<id>/<ref>/.lock`) around fetching and building a bundle, so a second bake waits for the first one to finish instead of cloning or building over it. A lock whose owning process is gone, or that is older than two hours, is treated as stale and removed.
 
 What a bundle contributes does propagate transitively: the include paths, library paths, libraries and `ldflags` a bundle adds to its own project are also applied to every project that uses it, so a dependee links against the bundle without redeclaring it. The exception is `sources`, which are compiled into the declaring project only.
+
+### Bake projects as bundles
+A bundle can also say where the sources of a bake project in `use` are, for a project that needs its own checkout of a dependency:
+
+```json
+{
+    "value": {
+        "use": [{"name": "flecs", "defines": ["FLECS_SCRIPT_MATH"]}]
+    },
+    "bundle": {
+        "flecs": {
+            "path": "../flecs_box",
+            "build-system": "bake"
+        }
+    }
+}
+```
+
+`path` and `"build-system": "bake"` go together, and the project has to be listed in `use`. It is built with the defines of that entry in the build tree of the project that uses it, so it does not touch an installed project with the same id. Bake never changes the folder. When it does not exist, the project from the workspace or the environment is used, as without the bundle.
 
 ## Conditional configuration
 Sometimes a project may want to apply a configuration only on a specific operating system or for a specific build target. This can be accomplished by surrounding the conditional configuration like so:
